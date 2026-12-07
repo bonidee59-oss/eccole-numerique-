@@ -1,20 +1,49 @@
-name: Deploy Pages
+name: Site web (GitHub Pages)
+
 on:
   push:
     branches: [main]
   workflow_dispatch:
+
 permissions:
   contents: read
   pages: write
   id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
 jobs:
+  tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Tests automatiques
+        run: npm test
+
   deploy:
+    needs: tests
     runs-on: ubuntu-latest
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
+      - name: Version du cache (mise à jour automatique chez les clients)
+        run: sed -i "s/ecole-bf-cache-[A-Za-z0-9]*/ecole-bf-cache-${GITHUB_SHA:0:8}/" www/sw.js
+      - name: Copier la bibliothèque Supabase dans l'application (hors ligne dès le premier lancement)
+        shell: bash
+        run: |
+          mkdir -p "$RUNNER_TEMP/sb" && cd "$RUNNER_TEMP/sb"
+          npm init -y > /dev/null
+          npm install @supabase/supabase-js@2 --no-audit --no-fund
+          mkdir -p "$GITHUB_WORKSPACE/www/vendor"
+          cp node_modules/@supabase/supabase-js/dist/umd/supabase.js "$GITHUB_WORKSPACE/www/vendor/supabase.js"
+          test -s "$GITHUB_WORKSPACE/www/vendor/supabase.js"
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:

@@ -1,0 +1,54 @@
+name: Application Windows
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Mode de l'application (embarquée par défaut)
+        shell: bash
+        env:
+          URL_SITE_EN_LIGNE: ${{ vars.URL_SITE_EN_LIGNE }}
+        run: |
+          # Par défaut, l'application est EMBARQUÉE : elle s'ouvre sans internet dès l'installation.
+          # Pour charger le site en ligne à la place (mises à jour automatiques, mais internet requis
+          # au 1er lancement), créez la variable GitHub URL_SITE_EN_LIGNE avec l'adresse du site.
+          echo "URL_SITE_FINALE=$URL_SITE_EN_LIGNE" >> "$GITHUB_ENV"
+          if [ -n "$URL_SITE_EN_LIGNE" ]; then echo "Mode : site en ligne ($URL_SITE_EN_LIGNE)"; else echo "Mode : application embarquée (100 % hors ligne)"; fi
+      - name: Copier la bibliothèque Supabase dans l'application (hors ligne dès le premier lancement)
+        shell: bash
+        run: |
+          mkdir -p "$RUNNER_TEMP/sb" && cd "$RUNNER_TEMP/sb"
+          npm init -y > /dev/null
+          npm install @supabase/supabase-js@2 --no-audit --no-fund
+          mkdir -p "$GITHUB_WORKSPACE/www/vendor"
+          cp node_modules/@supabase/supabase-js/dist/umd/supabase.js "$GITHUB_WORKSPACE/www/vendor/supabase.js"
+          test -s "$GITHUB_WORKSPACE/www/vendor/supabase.js"
+      - name: Écrire electron/config.json (seulement en mode site en ligne)
+        if: env.URL_SITE_FINALE != ''
+        shell: bash
+        run: node -e "require('fs').writeFileSync('electron/config.json',JSON.stringify({urlEnLigne:process.env.URL_SITE_FINALE}))"
+      - run: npm install
+      - run: npx electron-builder --win --publish never
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: "false"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Kalanso-Windows
+          path: dist/*.exe
+      - name: Joindre à la Release (étiquette v…)
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*.exe

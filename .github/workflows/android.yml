@@ -1,0 +1,67 @@
+name: Application Android (APK)
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - name: Mode de l'application (embarquée par défaut)
+        shell: bash
+        env:
+          URL_SITE_EN_LIGNE: ${{ vars.URL_SITE_EN_LIGNE }}
+        run: |
+          # Par défaut, l'application est EMBARQUÉE : elle s'ouvre sans internet dès l'installation.
+          # Pour charger le site en ligne à la place (mises à jour automatiques, mais internet requis
+          # au 1er lancement), créez la variable GitHub URL_SITE_EN_LIGNE avec l'adresse du site.
+          echo "URL_SITE_FINALE=$URL_SITE_EN_LIGNE" >> "$GITHUB_ENV"
+          if [ -n "$URL_SITE_EN_LIGNE" ]; then echo "Mode : site en ligne ($URL_SITE_EN_LIGNE)"; else echo "Mode : application embarquée (100 % hors ligne)"; fi
+      - name: Copier la bibliothèque Supabase dans l'application (hors ligne dès le premier lancement)
+        shell: bash
+        run: |
+          mkdir -p "$RUNNER_TEMP/sb" && cd "$RUNNER_TEMP/sb"
+          npm init -y > /dev/null
+          npm install @supabase/supabase-js@2 --no-audit --no-fund
+          mkdir -p "$GITHUB_WORKSPACE/www/vendor"
+          cp node_modules/@supabase/supabase-js/dist/umd/supabase.js "$GITHUB_WORKSPACE/www/vendor/supabase.js"
+          test -s "$GITHUB_WORKSPACE/www/vendor/supabase.js"
+      - name: Outils d'image
+        run: sudo apt-get update && sudo apt-get install -y imagemagick
+      - name: Préparer l'enveloppe Capacitor
+        working-directory: mobile
+        run: |
+          npm install
+          if [ -n "$URL_SITE_FINALE" ]; then node -e "const fs=require('fs');const c=JSON.parse(fs.readFileSync('capacitor.config.json'));c.server.url=process.env.URL_SITE_FINALE;fs.writeFileSync('capacitor.config.json',JSON.stringify(c,null,2))"; fi
+          rm -rf www && cp -r ../www www
+          npx cap add android
+          npx cap sync android
+      - name: Icônes de l'application
+        run: bash scripts/android-icons.sh
+      - name: Construire l'APK
+        working-directory: mobile/android
+        run: ./gradlew assembleDebug --no-daemon
+      - name: Renommer l'APK
+        run: cp mobile/android/app/build/outputs/apk/debug/app-debug.apk Kalanso-Android.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Kalanso-Android
+          path: Kalanso-Android.apk
+      - name: Joindre à la Release (étiquette v…)
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: Kalanso-Android.apk
