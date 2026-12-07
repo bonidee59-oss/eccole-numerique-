@@ -11,6 +11,7 @@ const APP_SHELL = [
   './style.css',
   './db.js',
   './supabase-sync.js',
+  './connexion-hors-ligne.js',
   './app-core.js',
   './app-crud.js',
   './app-people.js',
@@ -58,6 +59,13 @@ const APP_SHELL = [
   './icons/icon-maskable-512.png'
 ];
 
+// Copie locale de la bibliothèque Supabase (www/vendor/supabase.js). Elle est ajoutée
+// automatiquement par les workflows GitHub à chaque construction ; si elle est absente
+// (copie de travail), l'installation du hors ligne ne doit pas échouer pour autant.
+const APP_OPTIONNEL = [
+  './vendor/supabase.js'
+];
+
 // Bibliothèque externe indispensable au démarrage (client Supabase). Elle est
 // chargée depuis un CDN (voir index.html) : sans mise en cache explicite, le
 // service worker l'ignorait (voir plus bas, requêtes hors origine) et
@@ -84,6 +92,9 @@ self.addEventListener('install', (event) => {
         if (!res || !res.ok) throw new Error('Échec de mise en cache : ' + url);
         return cache.put(url, res);
       })),
+      ...APP_OPTIONNEL.map((url) => fetch(new Request(url, { cache: 'reload' })).then((res) => {
+        if (res && res.ok) return cache.put(url, res);
+      }).catch(() => {})),
       // Requêtes indépendantes : si le CDN est momentanément injoignable à
       // l'installation, on ne bloque pas la mise en cache du reste de
       // l'application pour autant.

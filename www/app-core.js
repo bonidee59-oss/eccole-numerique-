@@ -550,21 +550,30 @@ function renderLogin(errorMsg) {
     const password = $('#login-password').value;
     const btn = $('#login-submit');
     btn.disabled = true; btn.textContent = 'Connexion…';
+    const echec = (msg) => { $('#login-error').textContent = msg; btn.disabled = false; btn.textContent = 'Se connecter'; };
+    let data = null, reseauAbsent = false;
     try {
-      const { data, error } = await withTimeout(
+      if (navigator.onLine === false) throw new Error('hors ligne');
+      const rep = await withTimeout(
         window.supaClient.auth.signInWithPassword({ email, password }),
         8000
       );
-      if (error) {
-        $('#login-error').textContent = "Identifiants incorrects, ou compte introuvable.";
-        btn.disabled = false; btn.textContent = 'Se connecter';
-        return;
+      if (rep.error) {
+        if (typeof hlEstErreurReseau === 'function' && hlEstErreurReseau(rep.error)) throw rep.error;
+        return echec("Identifiants incorrects, ou compte introuvable.");
       }
-      await afterLogin(data.user);
-    } catch (e) {
-      $('#login-error').textContent = "Connexion au serveur impossible (vérifiez votre connexion internet). La toute première connexion sur un appareil nécessite internet.";
-      btn.disabled = false; btn.textContent = 'Se connecter';
+      data = rep.data;
+    } catch (e) { reseauAbsent = true; }
+
+    if (reseauAbsent) {
+      // Pas d'internet : connexion hors ligne si ce compte a déjà été ouvert sur cet appareil (connexion-hors-ligne.js)
+      const hl = typeof hlConnecterHorsLigne === 'function' ? await hlConnecterHorsLigne(email, password) : { ok: false, raison: 'inconnu' };
+      if (!hl.ok) return echec(typeof hlMessageEchec === 'function' ? hlMessageEchec(hl.raison) : "Connexion au serveur impossible (vérifiez votre connexion internet).");
+      try { await afterLogin(hl.user); } catch (e) { echec('Erreur au démarrage : ' + (e && e.message ? e.message : e)); }
+      return;
     }
+    try { if (typeof hlMemoriser === 'function') await hlMemoriser(email, password, data.user); } catch (e) { /* sans gravité */ }
+    try { await afterLogin(data.user); } catch (e) { echec('Erreur au démarrage : ' + (e && e.message ? e.message : e)); }
   });
 }
 

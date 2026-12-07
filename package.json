@@ -1,12 +1,12 @@
 {
   "name": "ecole-numerique",
-  "version": "55.1.0",
+  "version": "55.2.0",
   "description": "Kalanso — gestion d'école primaire du Burkina Faso (application Windows)",
   "author": "Kalanso",
   "private": true,
   "main": "electron/main.js",
   "scripts": {
-    "test": "node tests/cep.test.js && node tests/personnel.test.js && node tests/services.test.js && node tests/word.test.js && node tests/sync.test.js && node tests/matricules.test.js && node tests/scanner.test.js && node tests/chemin.test.js",
+    "test": "node tests/cep.test.js && node tests/personnel.test.js && node tests/services.test.js && node tests/word.test.js && node tests/sync.test.js && node tests/matricules.test.js && node tests/scanner.test.js && node tests/chemin.test.js && node tests/connexion-hors-ligne.test.js",
     "start": "electron .",
     "build:win": "electron-builder --win --publish never"
   },
